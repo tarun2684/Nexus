@@ -24,7 +24,8 @@
   --radius-lg: 8px;
 
   /* Fonts */
-  --font-mono: 'Courier New', monospace;
+  --font-pixel: 'Press Start 2P', monospace;
+  --font-mono: 'VT323', 'Courier New', monospace;
   --font-sans: system-ui, -apple-system, sans-serif;
 }
 

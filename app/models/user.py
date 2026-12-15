@@ -14,6 +14,7 @@ class User(SQLModel, table=True):
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     email: str = Field(unique=True, index=True)
+    hashed_password: str = Field(default="")  # set on registration (Sprint 5 auth)
     display_name: str
     avatar: str = Field(default="steve")  # e.g. "steve" / "creeper" — Sprint 4 picks the set
     role: str = Field(default="player")  # "player" | "admin"
