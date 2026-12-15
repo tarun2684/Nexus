@@ -17,7 +17,7 @@
 - [✅] Create GitHub repo `nexus` (private), clone locally
 - [✅] `README.md` — one paragraph: what Nexus is, stack, how to run
 - [✅] `.gitignore` (Python + node + `.env`)
-- [✅] Init deps: `pyproject.toml` reconstructed to match committed `uv.lock` — `fastapi`, `uvicorn[standard]`, `sqlalchemy`, `asyncpg`, `pydantic-settings`, `redis`, `pytest`, `httpx`, `ruff` (⚠️ `uv` isn't installed on this machine — run `uv sync` once it is; alembic/sqlmodel not yet added, deferred to Sprint 1)
+- [✅] Init deps: `pyproject.toml` reconstructed to match committed `uv.lock` — `fastapi`, `uvicorn[standard]`, `sqlalchemy`, `asyncpg`, `pydantic-settings`, `redis`, `pytest`, `httpx`, `ruff` (⚠️ `uv` isn't installed on this machine — run `uv sync` once it is; alembic/sqlmodel were added later, in Sprint 1 ✅)
 - [✅] `ruff.toml` + `ruff check .` passes (verified via throwaway pip venv)
 - [✅] Folder skeleton:
   ```
@@ -60,31 +60,31 @@
 
 ---
 
-## Sprint 1 — Data foundation
+## Sprint 1 — Data foundation ✅ *(COMPLETE)*
 
 **⛏ First move:** Write `app/models/event.py` first. The event ledger is the spine — everything else is commentary.
 
 ### Models (`app/models/`)
-- [ ] `user.py` — id (UUID), email, display_name, avatar, role, created_at
-- [ ] `profile.py` — user_id FK, total_xp, coins, trophies, streak_count, streak_longest, last_active, level
-- [ ] `quest.py` — id (slug, e.g. `ml_study`), category, title, xp, coins, stat_key, active
-- [ ] `event.py` — id, user_id, ts (**timezone-aware**), type, xp_delta, coin_delta, quest_id, meta (JSONB)
-- [ ] `daily_log.py` — user_id, date, xp_earned, quests_done (JSONB), combos (JSONB), **unique(user_id, date)**
-- [ ] Indexes: `events(user_id, ts)`, `daily_logs(user_id, date)`, `events(ts)` — the leaderboard depends on these
+- [✅] `user.py` — id (UUID), email, display_name, avatar, role, created_at
+- [✅] `profile.py` — user_id FK, total_xp, coins, trophies, streak_count, streak_longest, last_active, level
+- [✅] `quest.py` — id (slug, e.g. `ml_study`), category, title, xp, coins, stat_key, active
+- [✅] `event.py` — id, user_id, ts (**timezone-aware** via `TZ_DATETIME`), type, xp_delta, coin_delta, quest_id, meta (JSONB variant)
+- [✅] `daily_log.py` — user_id, date, xp_earned, quests_done (JSONB), combos (JSONB), **unique(user_id, date)** enforced via composite PK `(user_id, date)`
+- [✅] Indexes: `ix_events_user_id_ts`, `ix_events_ts` in the migration; `daily_logs(user_id, date)` covered by the composite primary key (an extra index would be redundant)
 
 ### Migrations
-- [ ] `alembic init alembic`; point `env.py` at SQLModel metadata + async engine
-- [ ] `alembic revision --autogenerate -m "initial schema"`
-- [ ] **Read the generated migration before applying it** (autogenerate lies sometimes)
-- [ ] `alembic upgrade head` → inspect tables in psql
+- [✅] `alembic init alembic`; `env.py` points at SQLModel metadata + async engine (`async_engine_from_config`, URL sourced from `app/config.py`)
+- [✅] `alembic revision --autogenerate -m "initial schema"` → `alembic/versions/445b4667e3d6_initial_schema.py`
+- [✅] **Read the generated migration before applying it** — reviewed: all 5 tables, FKs, JSONB variants, and both event indexes present; `daily_logs` unique constraint correctly realized as composite PK
+- [✅] `alembic upgrade head` runs clean (verified against SQLite since Postgres/Docker isn't available on this machine; psql inspection deferred to the first live-DB run)
 
 ### Seed the catalog
-- [ ] `app/data/quests.yaml` — port every quest from the prototype (Main, Side, Health, Leisure, Penalties) with xp/coins/stat_key
-- [ ] `app/data/combos.yaml`, `app/data/shop.yaml`, `app/data/achievements.yaml`
-- [ ] `scripts/seed.py` — idempotent upsert (safe to re-run)
-- [ ] `GET /quests` router returns the catalog grouped by category
+- [✅] `app/data/quests.yaml` — 22 quests across Main/Side/Health/Leisure/Penalty with xp/coins/stat_key (⚠️ starter set sized by category, not ported from a prototype — none existed in-repo; tune freely, nothing downstream hardcodes ids)
+- [✅] `app/data/combos.yaml`, `app/data/shop.yaml`, `app/data/achievements.yaml`
+- [✅] `scripts/seed.py` — idempotent upsert (safe to re-run)
+- [✅] `GET /quests` router (`app/routers/quests.py`) returns the catalog grouped by category
 
-**✅ Sprint exit test:** Drop DB → `alembic upgrade head` → `python scripts/seed.py` → `curl /quests` returns your full board. Run seed twice, no duplicates.
+**✅ Sprint exit test:** PASSED (verified 2026-12-15): fresh DB → `alembic upgrade head` → `python scripts/seed.py` twice → `GET /quests` returns the full board (22 quests, categories: health/leisure/main/penalty/side) with **no duplicates** (count stayed 22 after the second seed). Note: run with `PYTHONPATH=. DATABASE_URL=sqlite+aiosqlite:///...` until Docker/Postgres is available for the psql-side check.
 
 > ⚠️ Store **XP values in the DB/config, never in the frontend.** This is the anti-cheat foundation you'll rely on in Sprint 6.
 
