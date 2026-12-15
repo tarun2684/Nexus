@@ -10,8 +10,9 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.db import get_session
 from app.engine.time import TimeManager
-from app.models import DailyLog, Event, Profile, Quest
+from app.models import DailyLog, Event, Profile, Quest, User
 from app.services.game import GameService
+from app.services.security import get_current_user
 
 router = APIRouter(tags=["quests"])
 
@@ -65,14 +66,14 @@ class ApplyPenaltyOut(BaseModel):
 async def complete_quest(
     quest_id: str,
     payload: CompleteQuestIn,
-    session: AsyncSession = Depends(get_session),  # noqa: B008 - FastAPI's DI pattern
+    user: User = Depends(get_current_user),  # noqa: B008 - FastAPI's DI pattern
+    session: AsyncSession = Depends(get_session),
 ) -> CompleteQuestOut:
-    """Complete a quest and earn rewards.
+    """Complete a quest and earn rewards (auth: Sprint 5).
 
     XP/coins are loaded from the DB - client cannot propose values (anti-cheat).
-    Uses DEV_USER_ID for now; real auth in Sprint 5.
     """
-    dev_user_id = UUID("00000000-0000-0000-0000-000000000001")
+    dev_user_id = user.id
 
     # Load quest from DB
     quest_stmt = select(Quest).where(Quest.id == quest_id)
@@ -214,13 +215,11 @@ async def complete_quest(
 async def apply_penalty(
     quest_id: str,
     payload: ApplyPenaltyIn,
-    session: AsyncSession = Depends(get_session),  # noqa: B008 - FastAPI's DI pattern
+    user: User = Depends(get_current_user),  # noqa: B008 - FastAPI's DI pattern
+    session: AsyncSession = Depends(get_session),
 ) -> ApplyPenaltyOut:
-    """Apply a penalty for missing a quest deadline.
-
-    Uses DEV_USER_ID for now; real auth in Sprint 5.
-    """
-    dev_user_id = UUID("00000000-0000-0000-0000-000000000001")
+    """Apply a penalty for missing a quest deadline (auth: Sprint 5)."""
+    dev_user_id = user.id
 
     # Load quest from DB
     quest_stmt = select(Quest).where(Quest.id == quest_id)

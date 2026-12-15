@@ -10,7 +10,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.db import get_session
 from app.engine.time import TimeManager
-from app.models import DailyLog, Event
+from app.models import DailyLog, Event, User
+from app.services.security import get_current_user
 
 router = APIRouter(tags=["me"])
 
@@ -38,14 +39,11 @@ class HistoryOut(BaseModel):
 @router.get("/me/history", response_model=HistoryOut)
 async def get_user_history(
     days: int = Query(default=30, ge=1, le=90),
-    session: AsyncSession = Depends(get_session),  # noqa: B008 - FastAPI's DI pattern
+    user: User = Depends(get_current_user),  # noqa: B008 - FastAPI's DI pattern
+    session: AsyncSession = Depends(get_session),
 ) -> HistoryOut:
-    """Get user's XP history for the last N days.
-
-    Returns daily breakdown of XP earned, quests completed, combos, and achievements.
-    Uses DEV_USER_ID for now; real auth in Sprint 5.
-    """
-    dev_user_id = UUID("00000000-0000-0000-0000-000000000001")
+    """Get user's XP history for the last N days (auth: Sprint 5)."""
+    dev_user_id = user.id
 
     # Calculate date range
     today = time_manager.today_ist()

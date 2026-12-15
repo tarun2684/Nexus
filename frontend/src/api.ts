@@ -1,6 +1,10 @@
 import axios from 'axios'
 
-const API_BASE = '/api'
+// In dev, vite.config.ts proxies '/api' -> VITE_API_URL (default: local FastAPI).
+// In prod builds you can point VITE_API_URL straight at the deployed API by
+// setting VITE_USE_PROXY=false.
+const USE_PROXY = (import.meta.env.VITE_USE_PROXY ?? 'true') === 'true'
+const API_BASE = USE_PROXY ? '/api' : (import.meta.env.VITE_API_URL ?? 'http://localhost:8000')
 
 export interface Quest {
   id: string

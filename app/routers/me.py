@@ -11,6 +11,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.db import get_session
 from app.engine.time import TimeManager
 from app.models import DailyLog, Profile, User
+from app.services.security import get_current_user
 
 router = APIRouter(tags=["me"])
 
@@ -40,31 +41,20 @@ class StateOut(BaseModel):
 
 @router.get("/me/state", response_model=StateOut)
 async def get_user_state(
-    session: AsyncSession = Depends(get_session),  # noqa: B008 - FastAPI's DI pattern
+    user: User = Depends(get_current_user),  # noqa: B008 - FastAPI's DI pattern
+    session: AsyncSession = Depends(get_session),
 ) -> StateOut:
-    """Get current user state — profile + today's progress.
-
-    For Sprint 3, uses DEV_USER_ID. Real auth in Sprint 5.
-    """
-    # TODO: Replace with Depends(get_current_user) in Sprint 5
-    dev_user_id = UUID("00000000-0000-0000-0000-000000000001")
-
-    # Load user
-    user_stmt = select(User).where(User.id == dev_user_id)
-    user_result = await session.exec(user_stmt)
-    user = user_result.first()
-
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
+    """Get current user state — profile + today's progress (auth: Sprint 5)."""
+    user_id = user.id
 
     # Load profile
-    profile_stmt = select(Profile).where(Profile.user_id == dev_user_id)
+    profile_stmt = select(Profile).where(Profile.user_id == user_id)
     profile_result = await session.exec(profile_stmt)
     profile = profile_result.first()
 
     if not profile:
         # Auto-create profile if missing
-        profile = Profile(user_id=dev_user_id)
+        profile = Profile(user_id=user_id)
         session.add(profile)
         await session.commit()
         await session.refresh(profile)
@@ -72,7 +62,7 @@ async def get_user_state(
     # Load today's daily log
     today_ist = time_manager.today_ist()
     daily_log_stmt = select(DailyLog).where(
-        DailyLog.user_id == dev_user_id, DailyLog.date == today_ist
+        DailyLog.user_id == user_id, DailyLog.date == today_ist
     )
     daily_log_result = await session.exec(daily_log_stmt)
     daily_log = daily_log_result.first()
