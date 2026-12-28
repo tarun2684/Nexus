@@ -1,7 +1,7 @@
 """Time management and deadline tracking for Nexus."""
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from enum import Enum
 from zoneinfo import ZoneInfo
 
@@ -49,6 +49,49 @@ class TimeManager:
     def today_ist(self) -> date:
         """Get today's date in IST timezone."""
         return datetime.now(IST).date()
+
+    def week_key_ist(self, dt: datetime | None = None) -> str:
+        """ISO week key in IST, e.g. '2026-W52'.
+
+        Every weekly boundary in the app (leaderboard window, weekly review)
+        goes through here so Sunday-night vs Monday-morning is unambiguous.
+        """
+        if dt is None:
+            dt = datetime.now(IST)
+        elif dt.tzinfo is None:
+            dt = dt.replace(tzinfo=UTC)
+        iso_year, iso_week, _ = dt.astimezone(IST).isocalendar()
+        return f"{iso_year}-W{iso_week:02d}"
+
+    def week_bounds_ist(self, dt: datetime | None = None) -> tuple[datetime, datetime]:
+        """(start, end) of the current ISO week in IST — Monday 00:00 to next Monday 00:00.
+
+        Use for leaderboard windows: `events.ts` is stored UTC, so convert the
+        IST boundaries to UTC-aware datetimes before comparing (done implicitly
+        by the DB driver when both sides are tz-aware).
+        """
+        if dt is None:
+            dt = datetime.now(IST)
+        ist_now = dt.astimezone(IST) if dt.tzinfo else dt.replace(tzinfo=IST)
+        monday = (ist_now - timedelta(days=ist_now.weekday())).date()
+        start = datetime.combine(monday, time.min, tzinfo=IST)
+        end = start + timedelta(days=7)
+        return start, end
+
+    def seconds_until_week_end(self, dt: datetime | None = None) -> int:
+        """Seconds until the current ISO week ends (next Monday 00:00 IST)."""
+        if dt is None:
+            dt = datetime.now(IST)
+        _, end = self.week_bounds_ist(dt)
+        now = dt.astimezone(IST) if dt.tzinfo else dt.replace(tzinfo=IST)
+        return max(0, int((end - now).total_seconds()))
+
+    def month_key_ist(self, dt: datetime | None = None) -> str:
+        """Month key in IST, e.g. '2026-12'."""
+        if dt is None:
+            dt = datetime.now(IST)
+        d = dt.astimezone(IST).date() if dt.tzinfo else dt.date()
+        return f"{d.year:04d}-{d.month:02d}"
 
     def calculate_hours_remaining(self, deadline: datetime) -> float:
         """
