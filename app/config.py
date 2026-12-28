@@ -6,6 +6,7 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite+aiosqlite:///./test.db"
     redis_url: str = "redis://localhost:6379"
+    cors_origins: str = "http://localhost:3000"
 
     # --- Sprint 6: leaderboard + anti-cheat ---
     rate_limit_per_minute: int = 60  # write requests per user per minute

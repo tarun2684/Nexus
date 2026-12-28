@@ -1,6 +1,6 @@
 import axios from 'axios'
 
-const API_BASE = '/api'
+const API_BASE = import.meta.env.VITE_API_URL || '/api'
 
 export interface Quest {
   id: string
@@ -102,8 +102,8 @@ export async function fetchUserState(): Promise<UserState> {
   return response.data
 }
 
-export async function completeQuest(questId: string): Promise<CompleteQuestResponse> {
-  const response = await api.post<CompleteQuestResponse>(`/quests/${questId}/complete`, {})
+export async function completeQuest(questId: string, clientRequestId?: string): Promise<CompleteQuestResponse> {
+  const response = await api.post<CompleteQuestResponse>(`/quests/${questId}/complete`, { client_request_id: clientRequestId })
   return response.data
 }
 

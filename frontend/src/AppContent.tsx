@@ -1,14 +1,17 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { fetchQuests, fetchUserState, fetchLeaderboard, fetchFeed, uploadPost, completeQuest } from './api'
 import HUD from './components/HUD'
 import CharacterPanel from './components/CharacterPanel'
 import QuestBoard from './components/QuestBoard'
 import Toast from './components/Toast'
+import { flushCompletions, queueCompletion, queuedCompletions } from './offlineQueue'
 
 function AppContent() {
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null)
   const [caption, setCaption] = useState('')
+  const [online, setOnline] = useState(navigator.onLine)
+  const [pendingCount, setPendingCount] = useState(0)
   const queryClient = useQueryClient()
 
   const { data: userState, isLoading: loadingUser } = useQuery({
@@ -42,6 +45,35 @@ function AppContent() {
     onError: (error: Error) => setToast({ message: error.message, type: 'error' }),
   })
 
+  useEffect(() => {
+    let active = true
+    const refreshQueue = async () => { const items = await queuedCompletions(); if (active) setPendingCount(items.length) }
+    const syncOnline = async () => {
+      setOnline(navigator.onLine)
+      if (navigator.onLine) {
+        const remaining = await flushCompletions()
+        if (active) { setPendingCount(remaining); queryClient.invalidateQueries({ queryKey: ['userState'] }) }
+      } else await refreshQueue()
+    }
+    void refreshQueue()
+    window.addEventListener('online', syncOnline)
+    window.addEventListener('offline', syncOnline)
+    window.addEventListener('nexus-queue-changed', refreshQueue)
+    return () => { active = false; window.removeEventListener('online', syncOnline); window.removeEventListener('offline', syncOnline); window.removeEventListener('nexus-queue-changed', refreshQueue) }
+  }, [queryClient])
+
+  const handleComplete = async (questId: string) => {
+    if (!navigator.onLine) {
+      try {
+        await queueCompletion(questId)
+        const items = await queuedCompletions(); setPendingCount(items.length)
+        setToast({ message: 'Quest saved. It will sync when you are online.', type: 'success' })
+      } catch { setToast({ message: 'Could not save this quest on this device.', type: 'error' }) }
+      return
+    }
+    completeMutation.mutate(questId)
+  }
+
   if (loadingUser || loadingQuests) {
     return (
       <div className="flex items-center justify-center" style={{ minHeight: '100vh' }}>
@@ -52,16 +84,16 @@ function AppContent() {
 
   return (
     <div>
-      <HUD userState={userState} />
+      <HUD userState={userState} online={online} pendingCount={pendingCount} />
       
-      <main style={{ padding: '2rem', maxWidth: '1200px', margin: '0 auto' }}>
+      <main className="app-main" style={{ padding: '2rem', maxWidth: '1200px', margin: '0 auto' }}>
         <CharacterPanel userState={userState} />
         
         <section style={{ marginTop: '2rem' }}>
           <h2 style={{ marginBottom: '1rem' }}>Quest Board</h2>
           <QuestBoard 
             quests={quests} 
-            onComplete={(questId) => completeMutation.mutate(questId)}
+            onComplete={(questId) => void handleComplete(questId)}
             completedToday={userState?.quests_done_today || []}
           />
         </section>

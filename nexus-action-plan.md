@@ -131,29 +131,31 @@
 
 ---
 
-## Sprint 3 — API + first deploy ⭐ *(M2 — dogfooding starts)*
+## Sprint 3 — API + first deploy ⭐ *(M2 — core API implemented; launch checks pending)*
 
 **⛏ First move:** `POST /quests/{id}/complete` — wire the engine you just tested to HTTP.
 
 ### Endpoints (`app/routers/`)
-- [ ] `GET /me/state` — profile + level/rank/progress + today's completions + combos fired
-- [ ] `POST /quests/{id}/complete` → calls `complete_quest()`
-- [ ] `POST /penalties/{id}`
-- [ ] `GET /me/history?days=30` — daily XP series (powers future charts)
-- [ ] Pydantic response models for all of the above (no raw dicts)
+- [✅] `GET /me/state` — profile + level/rank/progress + today's completions + combos fired
+- [✅] `POST /quests/{id}/complete` → invokes the game service and writes server-authoritative XP
+- [✅] `POST /penalties/{id}`
+- [✅] `GET /me/history?days=30` — daily XP series (powers future charts)
+- [✅] Pydantic response models for all of the above (no raw dicts)
 - [ ] Global error handler → clean JSON errors
-- [ ] Hardcode a single `DEV_USER_ID` for now; real auth lands Sprint 5
+- [✅] Hardcode a single `DEV_USER_ID` for now; real auth lands Sprint 5
 
 ### Rollover
-- [ ] Compute-on-read: `/me/state` derives "today" from `today_ist()` — no cron needed yet
+- [✅] Compute-on-read: `/me/state` derives "today" from `today_ist()` — no cron needed yet
 - [ ] Resolve streak lazily on first read/write of a new day
 
 ### Ship it
-- [ ] `Dockerfile` (slim, non-root, `uvicorn` via gunicorn workers)
+- [✅] `Dockerfile` exists (deployment still needs verification)
 - [ ] Provision **Neon** (managed Postgres, per ADR-001) + **Upstash Redis**
 - [ ] Deploy to Railway/Render/Fly; set env vars in the dashboard
 - [ ] Run `alembic upgrade head` + seed against prod
-- [ ] `.github/workflows/ci.yml` — ruff + pytest on push
+- [✅] `.github/workflows/ci.yml` — ruff + pytest on push
+
+**Implementation status:** Local API endpoints and CI are present. Lazy streak rollover, clean global error handling, live hosting, migrations/seeding on production, and live phone checks remain incomplete.
 - [ ] Hit the live `/health` and `/docs` from your phone
 
 **✅ Sprint exit test:** From your phone's browser, `POST` a quest completion against the **live** URL and see your XP go up.
@@ -162,28 +164,30 @@
 
 ---
 
-## Sprint 4 — Frontend port
+## Sprint 4 — Frontend port *(core UI implemented; polish and deployment pending)*
 
 **⛏ First move:** `npm create vite@latest web -- --template react-ts` and paste the prototype's CSS in. Seeing the pixel theme render is the motivation hit.
 
 ### Scaffold
-- [ ] `web/` — Vite + React + TS in the same repo (monorepo-lite)
-- [ ] Port the pixel CSS (fonts `Press Start 2P` + `VT323`, beveled blocks, palette vars) into CSS Modules or a global stylesheet
-- [ ] `.env` → `VITE_API_URL`
+- [✅] `frontend/` — Vite + React + TS in the same repo (monorepo-lite)
+- [✅] Port the pixel CSS (fonts `Press Start 2P` + `VT323`, beveled blocks, palette vars) into a global stylesheet
+- [✅] `.env` → `VITE_API_URL` (read from the build environment; defaults to `/api`)
 
 ### Components (port from the prototype, don't redesign)
-- [ ] `HUD` — XP / coins / streak / shield chips
-- [ ] `CharacterPanel` — avatar SVG, level, MC-style XP bar, hearts
-- [ ] `QuestBoard` — categories + quest cards, click → complete
+- [✅] `HUD` — XP / coins / streak / trophy chips
+- [✅] `CharacterPanel` — avatar, level, XP bar
+- [✅] `QuestBoard` — categories + quest cards, click → complete
 - [ ] `Combos`, `Log`
-- [ ] `Toast` + `Modal` (level-up, combo, achievement)
+- [✅] `Toast`
 
 ### Wiring
-- [ ] API client (`fetch` wrapper, typed)
-- [ ] **TanStack Query** for server state (recommended over Zustand here — you have a real backend now; you want caching + invalidation, not a client store)
+- [✅] Typed API client (Axios)
+- [✅] **TanStack Query** for server state
+
+**Implementation status:** The React app and core quest UI exist, and API/CORS configuration is now present. Combo/log views, modal notifications, optimistic completion, deployment, and desktop/phone day-long checks remain incomplete.
 - [ ] Optimistic UI on quest complete, rollback on error
 - [ ] Deploy `web/` to Vercel/Netlify/CF Pages; point at the live API
-- [ ] Fix CORS on the FastAPI side
+- [✅] Fix CORS on the FastAPI side (allowlist configured with `CORS_ORIGINS`)
 
 **✅ Sprint exit test:** Log a full real day through the UI — on desktop **and** on your phone browser.
 
@@ -191,7 +195,7 @@
 
 ---
 
-## Sprint 5 — Auth + multi-user
+## Sprint 5 — Auth + multi-user *(NOT IMPLEMENTED)*
 
 **⛏ First move:** Get a JWT in your hand — sign in on a throwaway page and print the token. Everything else follows.
 
@@ -282,34 +286,36 @@
 
 ---
 
-## Sprint 8 — PWA + launch ⭐ *(M4 — v1.0)*
+## Sprint 8 — PWA + launch ⭐ *(local implementation complete; real launch checks pending)*
 
 **⛏ First move:** Add `manifest.json` + icons. "Add to Home Screen" working is a 30-minute dopamine hit.
 
 ### PWA
-- [ ] `vite-plugin-pwa` (wraps Workbox — don't hand-roll a service worker)
-- [ ] `manifest.json`: name "Nexus", theme `#33332f`, display `standalone`, portrait
-- [ ] Icons: 192/512 + maskable — **make them pixel-art**, it's the whole vibe
-- [ ] Service worker: cache the app shell + fonts; network-first for API
+- [✅] `vite-plugin-pwa` (wraps Workbox — don't hand-roll a service worker)
+- [✅] Web manifest: name "Nexus", theme `#33332f`, display `standalone`, portrait
+- [✅] Pixel-art SVG icons: 192/512 + maskable
+- [✅] Service worker: cache the app shell + fonts; network-first for API
 - [ ] Verify: Lighthouse PWA audit passes; install on Android + iOS
 
 ### Offline queue
-- [ ] Queue quest completions in IndexedDB when offline
-- [ ] Flush on reconnect; server is idempotent (dedupe by client-generated id)
-- [ ] Offline indicator in the HUD
+- [✅] Queue quest completions in IndexedDB when offline
+- [✅] Flush on reconnect; server deduplicates with a client-generated request id
+- [✅] Offline and pending queue indicator in the HUD
 
 ### Mobile polish
-- [ ] Tap targets ≥44px; quest cards thumb-reachable
-- [ ] `env(safe-area-inset-*)` for notches
+- [✅] Tap targets ≥44px; quest cards thumb-reachable
+- [✅] `env(safe-area-inset-*)` for notches
 - [ ] Test on a real phone, one-handed, in daylight
 
 ### 🚀 Launch
 - [ ] Generate invite codes for all 10–20 friends
-- [ ] Write a 5-line onboarding note: what it is, how to install, log your first quest
+- [✅] Write a 5-line onboarding note: [docs/onboarding.md](docs/onboarding.md)
 - [ ] Seed the leaderboard yourself so week 1 isn't empty
 - [ ] Send invites 🎉
 
 **✅ Sprint exit test:** 3+ friends have Nexus on their home screen and logged a day unprompted.
+
+**Implementation status:** PWA configuration, install assets, offline quest queue, request deduplication, and responsive safe-area styling are in place. Build verification, Lighthouse, real-device installation, invites, leaderboard seeding, and the three-friend exit test remain pending. Invite issuance depends on Sprint 5, which is not implemented.
 
 ---
 

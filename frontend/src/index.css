@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap');
+
 :root {
   /* Pixel theme colors */
   --pixel-bg: #1a1a2e;
@@ -24,8 +26,8 @@
   --radius-lg: 8px;
 
   /* Fonts */
-  --font-mono: 'Courier New', monospace;
-  --font-sans: system-ui, -apple-system, sans-serif;
+  --font-mono: 'Press Start 2P', 'Courier New', monospace;
+  --font-sans: 'VT323', system-ui, sans-serif;
 }
 
 * {
@@ -44,7 +46,11 @@ body {
 
 #root {
   min-height: 100vh;
+  padding-bottom: env(safe-area-inset-bottom);
 }
+
+button, input, select, textarea, .btn-pixel { min-height: 44px; }
+button, input, label, a { touch-action: manipulation; }
 
 /* Pixel button style */
 .btn-pixel {
@@ -100,7 +106,14 @@ body {
   padding: var(--space-sm) var(--space-md);
   background-color: var(--pixel-bg-secondary);
   border-bottom: 2px solid var(--pixel-border);
+  padding-top: max(var(--space-sm), env(safe-area-inset-top));
+  padding-left: max(var(--space-md), env(safe-area-inset-left));
+  padding-right: max(var(--space-md), env(safe-area-inset-right));
+  flex-wrap: wrap;
 }
+
+.online-pill { border: 1px solid var(--pixel-success); }
+.offline-pill { border: 1px solid var(--pixel-warning); color: var(--pixel-warning); }
 
 .stat-pill {
   display: inline-flex;
@@ -230,6 +243,15 @@ body {
 .feed-compose input { flex: 1; min-width: 0; padding: .7rem; }
 .feed-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
 .feed-grid img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; margin-bottom: .75rem; }
+@media (max-width: 640px) {
+  .app-main { padding: 1rem !important; }
+  .hud-bar { gap: .5rem; }
+  .hud-bar > div:last-child { width: 100% !important; margin-left: 0 !important; }
+  .stat-pill { min-height: 44px; }
+  .quest-card { padding: 1rem; }
+  .feed-compose { flex-direction: column; }
+  .feed-compose .btn-pixel { width: 100%; }
+}
 
 .avatar-placeholder {
   width: 80px;

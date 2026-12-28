@@ -1,8 +1,10 @@
 from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.db import ping_db, ping_redis
+from app.config import settings
 from app.routers.completion import router as completion_router
 from app.routers.history import router as history_router
 from app.routers.leaderboard import router as leaderboard_router
@@ -11,6 +13,13 @@ from app.routers.posts import router as posts_router
 from app.routers.quests import router as quests_router
 
 app = FastAPI(title="Nexus")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()],
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+)
 app.include_router(quests_router)
 app.include_router(me_router)
 app.include_router(completion_router)

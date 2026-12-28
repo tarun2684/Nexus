@@ -27,6 +27,7 @@ class CompleteQuestIn(BaseModel):
 
     # No XP/coins sent - loaded from DB server-side (anti-cheat)
     notes: str | None = None
+    client_request_id: UUID | None = None
 
 
 class CompleteQuestOut(BaseModel):
@@ -77,6 +78,17 @@ async def complete_quest(
     """
     dev_user_id = UUID("00000000-0000-0000-0000-000000000001")
     await check_rate_limit(str(dev_user_id), settings.rate_limit_per_minute)
+
+    if payload.client_request_id:
+        prior = await session.exec(
+            select(Event).where(Event.client_request_id == payload.client_request_id)
+        )
+        prior_event = prior.first()
+        if prior_event:
+            cached_response = prior_event.meta.get("response")
+            if prior_event.user_id != dev_user_id or not cached_response:
+                raise HTTPException(status_code=409, detail="Request id was already used")
+            return CompleteQuestOut.model_validate(cached_response)
 
     # Load quest from DB
     quest_stmt = select(Quest).where(Quest.id == quest_id)
@@ -145,8 +157,22 @@ async def complete_quest(
     )
 
     # Write event
+    response_payload = {
+        "success": result.success,
+        "xp_earned": result.xp_earned,
+        "coins_earned": result.coins_earned,
+        "new_total_xp": result.new_total_xp,
+        "old_level": result.old_level,
+        "new_level": result.new_level,
+        "leveled_up": result.leveled_up,
+        "streak_count": result.streak_count,
+        "combo_multiplier": result.combo_multiplier,
+        "achievements_unlocked": result.achievements_unlocked,
+        "message": result.message,
+    }
     event = Event(
         user_id=dev_user_id,
+        client_request_id=payload.client_request_id,
         type="quest_complete",
         xp_delta=result.xp_earned,
         coin_delta=result.coins_earned,
@@ -156,6 +182,7 @@ async def complete_quest(
             "streak": result.streak_count,
             "combo_multiplier": result.combo_multiplier,
             "achievements": result.achievements_unlocked,
+            "response": response_payload,
         },
     )
     session.add(event)
@@ -202,19 +229,7 @@ async def complete_quest(
     for ach_id in result.achievements_unlocked:
         await record_award(str(dev_user_id), 100)
 
-    return CompleteQuestOut(
-        success=result.success,
-        xp_earned=result.xp_earned,
-        coins_earned=result.coins_earned,
-        new_total_xp=result.new_total_xp,
-        old_level=result.old_level,
-        new_level=result.new_level,
-        leveled_up=result.leveled_up,
-        streak_count=result.streak_count,
-        combo_multiplier=result.combo_multiplier,
-        achievements_unlocked=result.achievements_unlocked,
-        message=result.message,
-    )
+    return CompleteQuestOut.model_validate(response_payload)
 
 
 @router.post("/penalties/{quest_id}", response_model=ApplyPenaltyOut)

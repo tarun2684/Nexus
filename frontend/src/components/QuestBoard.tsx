@@ -41,7 +41,7 @@ export default function QuestBoard({ quests, onComplete, completedToday }: Quest
             <span>{category.charAt(0).toUpperCase() + category.slice(1)}</span>
           </h3>
           
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '1rem' }}>
+          <div className="quest-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 300px), 1fr))', gap: '1rem' }}>
             {categoryQuests.map((quest) => {
               const isCompleted = completedToday.includes(quest.id)
               

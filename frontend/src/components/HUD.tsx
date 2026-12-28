@@ -2,9 +2,11 @@ import { UserState } from '../api'
 
 interface HUDProps {
   userState?: UserState
+  online?: boolean
+  pendingCount?: number
 }
 
-export default function HUD({ userState }: HUDProps) {
+export default function HUD({ userState, online = true, pendingCount = 0 }: HUDProps) {
   if (!userState) return null
 
   const xpForNextLevel = userState.level * 100 * Math.pow(1.5, userState.level - 1)
@@ -20,6 +22,9 @@ export default function HUD({ userState }: HUDProps) {
       </div>
 
       <div className="flex items-center gap-2" style={{ marginLeft: 'auto' }}>
+        <div className={`stat-pill ${online ? 'online-pill' : 'offline-pill'}`} role="status">
+          {online ? 'Online' : 'Offline'}{pendingCount ? ` · ${pendingCount} queued` : ''}
+        </div>
         <div className="stat-pill">
           <span>⭐</span>
           <span>Lv.{userState.level}</span>

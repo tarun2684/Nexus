@@ -25,6 +25,7 @@ class Event(SQLModel, table=True):
     )
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    client_request_id: uuid.UUID | None = Field(default=None, unique=True)
     user_id: uuid.UUID = Field(foreign_key="users.id")
     ts: datetime = Field(default_factory=utcnow, sa_column=Column(TZ_DATETIME, nullable=False))
     type: str  # "quest_complete" | "penalty" | "combo" | "achievement" | "admin_correction" | ...
