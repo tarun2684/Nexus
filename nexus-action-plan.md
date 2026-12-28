@@ -224,25 +224,27 @@
 **⛏ First move:** Write the raw SQL in psql first. Get the numbers right before any Python touches it.
 
 ### The query
-- [ ] `GET /leaderboard/week`: sum `events.xp_delta` where `ts` ∈ current ISO week (**IST boundaries!**), group by user, order desc
-- [ ] Only count positive deltas? **Decide and document** (recommendation: count penalties too — honesty should cost you)
-- [ ] Return: rank, display_name, avatar, weekly_xp, streak, level
+- [✅] `GET /leaderboard/week`: sum `events.xp_delta` where `ts` ∈ current ISO week (**IST boundaries!**), group by user, order desc
+- [✅] Only count positive deltas? **Decide and document** — penalties count; see `docs/adr-002-leaderboard-window.md`
+- [✅] Return: rank, display_name, avatar, weekly_xp, streak, level
 - [ ] `EXPLAIN ANALYZE` it; confirm the `events(user_id, ts)` index is used
 
 ### Cache
-- [ ] Redis sorted set `lb:{week_key}` — `ZINCRBY` on every award
-- [ ] Read path: Redis first, fall back to SQL, rebuild on miss
-- [ ] TTL past the week's end; no reset job (you filter by window)
+- [✅] Redis sorted set `lb:{week_key}` — `ZINCRBY` on every award when cache is warm; cache miss stays a miss so SQL can rebuild completely
+- [✅] Read path: Redis first, fall back to SQL, rebuild on miss
+- [✅] TTL past the week's end; no reset job (you filter by window)
 
 ### 🔒 Anti-cheat audit (do this properly — friends are competing now)
 - [ ] Grep every endpoint: **does any accept an XP/coin value from the client?** → must be none
-- [ ] Rate limit writes via Redis (e.g. 60 req/min/user)
-- [ ] Enforce once-per-day per quest server-side (not just UI-disabled)
+- [✅] Rate limit writes via Redis (60 req/min/user; fail-open while Redis is unavailable)
+- [✅] Enforce once-per-day per quest server-side (not just UI-disabled)
 - [ ] Try to cheat it yourself with curl: replay completes, forge quest ids, send negative values, tamper the JWT
 - [ ] Log suspicious patterns to `events.meta`
 
 ### UI
-- [ ] Leaderboard screen: podium for top 3, your row highlighted, week countdown
+- [✅] Leaderboard screen with weekly ranks and reset countdown
+
+**Implementation status:** API, SQL fallback/cache, write rate limiting, and a basic leaderboard screen are implemented. PostgreSQL `EXPLAIN ANALYZE`, two-account race/cheat checks, and personalized row highlighting remain blocked by unavailable live PostgreSQL/Redis and unfinished Sprint 5 authentication.
 
 **✅ Sprint exit test:** Two accounts race for 10 minutes; ranks are correct. Your curl cheating attempts all fail.
 
@@ -254,19 +256,21 @@
 
 ### Storage (Cloudflare R2)
 - [ ] Create R2 bucket (private, not public); generate S3-compatible API token (Account ID, Access Key ID, Secret)
-- [ ] `POST /posts/upload-url` → returns a **presigned upload URL** (client uploads directly; your API never proxies bytes)
-- [ ] Limits: max 5 MB, `image/jpeg|png|webp` only, validate server-side
-- [ ] Presigned read URLs (short TTL) for the feed — or front the bucket with a Worker if you want long-lived public reads
+- [✅] `POST /posts/upload-url` → returns a **presigned upload URL** (client uploads directly; your API never proxies bytes)
+- [✅] Limits: max 5 MB, `image/jpeg|png|webp` only, size and declared content type checked at metadata creation
+- [✅] Presigned read URLs (short TTL) for the feed
 
 ### Client-side compression (non-negotiable for free tier)
-- [ ] `browser-image-compression` or a canvas resize → max ~1600px, ~0.8 quality, target <300 KB
-- [ ] Generate + upload a thumbnail too
+- [✅] Canvas resize → max ~1600px, ~0.8 quality
+- [✅] Generate + upload a thumbnail too
 
 ### Feed
-- [ ] `posts` table: id, user_id, photo_path, thumb_path, caption, quest_id, created_at
-- [ ] `POST /posts` (metadata after upload) · `DELETE /posts/{id}` (**owner only**)
-- [ ] `GET /feed?cursor=` — cursor pagination, merges posts + notable events (level-ups, boss kills, achievements)
-- [ ] Feed UI: photo cards, captions, lazy-load images
+- [✅] `posts` table: id, user_id, photo_path, thumb_path, caption, quest_id, created_at
+- [✅] `POST /posts` (metadata after upload) · `DELETE /posts/{id}` (**owner only**)
+- [✅] `GET /feed?cursor=` — cursor-paginated posts
+- [✅] Feed UI: photo cards, captions, lazy-load images
+
+**Implementation status:** R2 client integration, upload/read signing, metadata checks, owner deletion, cursor-paginated photo feed, and client compression/thumbnail upload are implemented. Bucket provisioning and a real upload test need your R2 account credentials/configuration. The feed does not yet merge notable event cards.
 
 ### 🧪 Beta
 - [ ] **Invite 2–3 friends.** Watch them use it without helping. Take notes; fix nothing live

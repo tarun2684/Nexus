@@ -223,6 +223,14 @@ body {
   padding: var(--space-lg);
 }
 
+.leaderboard-list { list-style: none; margin-top: 1rem; }
+.leaderboard-list li { display: flex; justify-content: space-between; gap: 1rem; padding: .7rem; border-bottom: 1px solid var(--pixel-border); }
+@media (max-width: 600px) { .leaderboard-list li { flex-direction: column; } }
+.feed-compose { display: flex; gap: .75rem; margin: 1rem 0; }
+.feed-compose input { flex: 1; min-width: 0; padding: .7rem; }
+.feed-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
+.feed-grid img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; margin-bottom: .75rem; }
+
 .avatar-placeholder {
   width: 80px;
   height: 80px;

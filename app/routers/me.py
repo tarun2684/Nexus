@@ -11,6 +11,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.db import get_session
 from app.engine.time import TimeManager
 from app.models import DailyLog, Profile, User
+from app.services.leaderboard import my_global_rank
 
 router = APIRouter(tags=["me"])
 
@@ -81,8 +82,7 @@ async def get_user_state(
     quests_done = daily_log.quests_done if daily_log else []
     combos_fired = daily_log.combos if daily_log else []
 
-    # TODO: Calculate rank in Sprint 6
-    rank = None
+    rank = await my_global_rank(session, dev_user_id)
 
     return StateOut(
         user_id=user.id,

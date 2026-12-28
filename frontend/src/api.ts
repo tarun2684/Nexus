@@ -41,6 +41,50 @@ export interface CompleteQuestResponse {
   message: string
 }
 
+export interface LeaderboardResponse {
+  week_key: string
+  entries: { rank: number; user_id: string; display_name: string; avatar: string; weekly_xp: number; streak: number; level: number }[]
+  seconds_until_reset: number
+}
+
+export async function fetchLeaderboard(): Promise<LeaderboardResponse> {
+  const response = await api.get<LeaderboardResponse>('/leaderboard/week')
+  return response.data
+}
+
+export interface FeedPost { id: string; display_name: string; avatar: string; photo_url: string; thumb_url: string | null; caption: string; created_at: string }
+export async function fetchFeed(): Promise<FeedPost[]> {
+  const response = await api.get<{ items: FeedPost[] }>('/feed')
+  return response.data.items
+}
+async function resizedImage(file: File, maxEdge: number, targetBytes = 300_000): Promise<File> {
+  const bitmap = await createImageBitmap(file)
+  const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale)
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close()
+  let quality = 0.8
+  let blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error('Image compression failed')), 'image/jpeg', quality))
+  while (blob.size > targetBytes && quality > 0.5) {
+    quality = Math.max(0.5, quality - 0.1)
+    blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error('Image compression failed')), 'image/jpeg', quality))
+  }
+  if (blob.size > targetBytes && maxEdge > 800) return resizedImage(file, 800, targetBytes)
+  return new File([blob], file.name.replace(/\.[^.]+$/, '.jpg'), { type: 'image/jpeg' })
+}
+async function putPhoto(file: File): Promise<string> {
+  const signed = await api.post<{ upload_url: string; photo_path: string }>('/posts/upload-url', { content_type: file.type, size_bytes: file.size })
+  await axios.put(signed.data.upload_url, file, { headers: { 'Content-Type': file.type } })
+  return signed.data.photo_path
+}
+export async function uploadPost(original: File, caption: string): Promise<void> {
+  const file = await resizedImage(original, 1600)
+  const thumb = await resizedImage(original, 400)
+  const [photo_path, thumb_path] = await Promise.all([putPhoto(file), putPhoto(thumb)])
+  await api.post('/posts', { photo_path, thumb_path, caption })
+}
+
 const api = axios.create({
   baseURL: API_BASE,
   headers: {

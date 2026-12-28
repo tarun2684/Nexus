@@ -40,7 +40,11 @@ async def record_award(user_id: str, xp_delta: int, when=None) -> None:
         return
     week_key = time_manager.week_key_ist(when)
     try:
-        await redis_client.zincrby(lb_key(week_key), xp_delta, str(user_id))
+        key = lb_key(week_key)
+        # Do not create a partial set: an absent cache must trigger a complete
+        # SQL rebuild on the next read.
+        if await redis_client.exists(key):
+            await redis_client.zincrby(key, xp_delta, str(user_id))
     except Exception:  # noqa: BLE001 - cache is advisory; SQL is the source of truth
         pass
 

@@ -12,6 +12,9 @@ from app.db import get_session
 from app.engine.time import TimeManager
 from app.models import DailyLog, Event, Profile, Quest
 from app.services.game import GameService
+from app.config import settings
+from app.services.leaderboard import record_award
+from app.services.ratelimit import check_rate_limit
 
 router = APIRouter(tags=["quests"])
 
@@ -73,6 +76,7 @@ async def complete_quest(
     Uses DEV_USER_ID for now; real auth in Sprint 5.
     """
     dev_user_id = UUID("00000000-0000-0000-0000-000000000001")
+    await check_rate_limit(str(dev_user_id), settings.rate_limit_per_minute)
 
     # Load quest from DB
     quest_stmt = select(Quest).where(Quest.id == quest_id)
@@ -194,6 +198,9 @@ async def complete_quest(
         profile.coins += 50
 
     await session.commit()
+    await record_award(str(dev_user_id), result.xp_earned)
+    for ach_id in result.achievements_unlocked:
+        await record_award(str(dev_user_id), 100)
 
     return CompleteQuestOut(
         success=result.success,
@@ -221,6 +228,7 @@ async def apply_penalty(
     Uses DEV_USER_ID for now; real auth in Sprint 5.
     """
     dev_user_id = UUID("00000000-0000-0000-0000-000000000001")
+    await check_rate_limit(str(dev_user_id), settings.rate_limit_per_minute)
 
     # Load quest from DB
     quest_stmt = select(Quest).where(Quest.id == quest_id)
@@ -278,6 +286,7 @@ async def apply_penalty(
     profile.level = result.new_level
 
     await session.commit()
+    await record_award(str(dev_user_id), -result.xp_lost)
 
     return ApplyPenaltyOut(
         success=result.success,

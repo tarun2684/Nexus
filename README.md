@@ -56,7 +56,7 @@ It's also a deliberate learning project — a vehicle for going deep on FastAPI,
 
 ## Project Status
 
-🚧 **Sprint 1 (Data foundation) — code complete, pending local infra.** Models (`users`, `profiles`, `quests`, `events`, `daily_logs`), an Alembic migration, a seeded quest catalog, and `GET /quests` are all written and passing (`pytest`, `ruff check .`; migration + `alembic check` verified against a throwaway SQLite DB standing in for Postgres). Still needed on the dev machine: Docker Desktop (for Postgres + Redis) and `uv`, then `docker compose up -d` to run the real migration + seed against Postgres. Track progress via the docs below.
+Sprints 6–7 now have local implementation for the weekly leaderboard (IST SQL window, Redis cache, write throttling, and UI) and the private photo feed (R2 presigned uploads/reads, client resize and thumbnails, post metadata, pagination, and owner deletion). Live R2 setup and upload verification still need account credentials. Multi-user ranking and the full two-account anti-cheat check depend on Sprint 5 authentication; PostgreSQL query-plan verification needs a live Postgres instance. See [nexus-action-plan.md](nexus-action-plan.md) for completed and outstanding items.
 
 ## Documentation
 
@@ -70,7 +70,7 @@ It's also a deliberate learning project — a vehicle for going deep on FastAPI,
 
 ## Getting Started
 
-Nexus isn't runnable end-to-end on real infra yet (Docker Desktop + `uv` aren't installed on the dev machine). Once they are:
+Configure `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, and `R2_ENDPOINT_URL` for photo uploads. The bucket also needs CORS rules that let the app origin upload JPEG/PNG/WebP objects. Then start local services:
 
 ```bash
 docker compose up -d              # Postgres + Redis
