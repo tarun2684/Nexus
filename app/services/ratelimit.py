@@ -50,4 +50,3 @@ def make_rate_limit_dependency(
         await check_rate_limit(get_user_id(request), get_limit())
 
     return _dep
-

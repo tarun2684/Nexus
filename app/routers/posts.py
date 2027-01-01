@@ -13,11 +13,11 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.config import settings
 from app.db import get_session
-from app.models import Post
+from app.models import Post, User
+from app.security import get_current_user
 from app.services.storage import delete_object, inspect_object, presign_read, presign_upload
 
 router = APIRouter(tags=["feed"])
-DEV_USER_ID = UUID("00000000-0000-0000-0000-000000000001")
 ALLOWED_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
 
@@ -56,15 +56,18 @@ class FeedOut(BaseModel):
     next_cursor: str | None
 
 
-def _owned_key(path: str) -> bool:
-    return path.startswith(f"users/{DEV_USER_ID}/") and ".." not in path
+def _owned_key(path: str, user_id: UUID) -> bool:
+    return path.startswith(f"users/{user_id}/") and ".." not in path
 
 
 @router.post("/posts/upload-url", response_model=UploadUrlOut)
-async def upload_url(payload: UploadUrlIn) -> UploadUrlOut:
+async def upload_url(
+    payload: UploadUrlIn,
+    user: User = Depends(get_current_user),  # noqa: B008
+) -> UploadUrlOut:
     if payload.content_type not in ALLOWED_TYPES:
         raise HTTPException(415, detail="Only JPEG, PNG, and WebP images are supported")
-    key = f"users/{DEV_USER_ID}/{uuid.uuid4().hex}"
+    key = f"users/{user.id}/{uuid.uuid4().hex}"
     return UploadUrlOut(
         upload_url=presign_upload(key, payload.content_type, payload.size_bytes),
         photo_path=key,
@@ -75,9 +78,12 @@ async def upload_url(payload: UploadUrlIn) -> UploadUrlOut:
 @router.post("/posts", response_model=FeedPost)
 async def create_post(
     payload: CreatePostIn,
+    user: User = Depends(get_current_user),  # noqa: B008
     session: AsyncSession = Depends(get_session),  # noqa: B008
 ) -> FeedPost:
-    if not _owned_key(payload.photo_path) or (payload.thumb_path and not _owned_key(payload.thumb_path)):
+    if not _owned_key(payload.photo_path, user.id) or (
+        payload.thumb_path and not _owned_key(payload.thumb_path, user.id)
+    ):
         raise HTTPException(403, detail="Upload path does not belong to this user")
     try:
         metadata = inspect_object(payload.photo_path)
@@ -88,9 +94,12 @@ async def create_post(
         raise HTTPException(413, detail="Image exceeds 5 MB")
     if metadata.get("ContentType") not in ALLOWED_TYPES:
         raise HTTPException(415, detail="Uploaded image type is not allowed")
-    if thumb_metadata and (thumb_metadata.get("ContentLength", 0) > settings.max_upload_bytes or thumb_metadata.get("ContentType") not in ALLOWED_TYPES):
+    if thumb_metadata and (
+        thumb_metadata.get("ContentLength", 0) > settings.max_upload_bytes
+        or thumb_metadata.get("ContentType") not in ALLOWED_TYPES
+    ):
         raise HTTPException(400, detail="Thumbnail could not be verified")
-    post = Post(user_id=DEV_USER_ID, **payload.model_dump())
+    post = Post(user_id=user.id, **payload.model_dump())
     session.add(post)
     await session.commit()
     await session.refresh(post)
@@ -102,12 +111,15 @@ async def _present(post: Post, session: AsyncSession) -> FeedPost:
 
     user = await session.get(User, post.user_id)
     return FeedPost(
-        id=post.id, user_id=post.user_id,
+        id=post.id,
+        user_id=post.user_id,
         display_name=user.display_name if user else "Unknown",
         avatar=user.avatar if user else "steve",
         photo_url=presign_read(post.photo_path),
         thumb_url=presign_read(post.thumb_path) if post.thumb_path else None,
-        caption=post.caption, quest_id=post.quest_id, created_at=post.created_at,
+        caption=post.caption,
+        quest_id=post.quest_id,
+        created_at=post.created_at,
     )
 
 
@@ -115,6 +127,7 @@ async def _present(post: Post, session: AsyncSession) -> FeedPost:
 async def get_feed(
     cursor: str | None = None,
     limit: int = 20,
+    _user: User = Depends(get_current_user),  # noqa: B008
     session: AsyncSession = Depends(get_session),  # noqa: B008
 ) -> FeedOut:
     limit = min(max(limit, 1), 50)
@@ -125,7 +138,10 @@ async def get_feed(
             cursor_time, cursor_id = datetime.fromisoformat(raw_time), UUID(raw_id)
         except (ValueError, UnicodeDecodeError, binascii.Error) as exc:
             raise HTTPException(400, detail="Invalid feed cursor") from exc
-        stmt = stmt.where((Post.created_at < cursor_time) | ((Post.created_at == cursor_time) & (Post.id < cursor_id)))
+        stmt = stmt.where(
+            (Post.created_at < cursor_time)
+            | ((Post.created_at == cursor_time) & (Post.id < cursor_id))
+        )
     rows = list(await session.exec(stmt))
     has_more = len(rows) > limit
     rows = rows[:limit]
@@ -133,16 +149,21 @@ async def get_feed(
     next_cursor = None
     if has_more and rows:
         last = rows[-1]
-        next_cursor = base64.urlsafe_b64encode(f"{last.created_at.isoformat()}|{last.id}".encode()).decode()
+        cursor_value = f"{last.created_at.isoformat()}|{last.id}".encode()
+        next_cursor = base64.urlsafe_b64encode(cursor_value).decode()
     return FeedOut(items=items, next_cursor=next_cursor)
 
 
 @router.delete("/posts/{post_id}", status_code=204)
-async def delete_post(post_id: UUID, session: AsyncSession = Depends(get_session)) -> None:  # noqa: B008
+async def delete_post(
+    post_id: UUID,
+    user: User = Depends(get_current_user),  # noqa: B008
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> None:
     post = await session.get(Post, post_id)
     if not post:
         raise HTTPException(404, detail="Post not found")
-    if post.user_id != DEV_USER_ID:
+    if post.user_id != user.id:
         raise HTTPException(403, detail="Only the post owner may delete it")
     for key in (post.photo_path, post.thumb_path):
         if key:

@@ -5,7 +5,7 @@ interface ToastProps {
 
 export default function Toast({ message, type }: ToastProps) {
   return (
-    <div className={`toast ${type}`}>
+    <div className={`toast ${type}`} role={type === 'error' ? 'alert' : 'status'} aria-live="polite">
       <span>{type === 'success' ? '✓' : '✗'}</span>
       <span style={{ marginLeft: 'var(--space-sm)' }}>{message}</span>
     </div>

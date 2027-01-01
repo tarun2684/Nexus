@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from sqlmodel import Field, SQLModel
 
 
@@ -17,3 +19,4 @@ class Quest(SQLModel, table=True):
     coins: int = Field(default=0)
     stat_key: str | None = Field(default=None)  # e.g. "prs_merged" — feeds achievements
     active: bool = Field(default=True)
+    owner_user_id: UUID | None = Field(default=None, foreign_key="users.id", index=True)

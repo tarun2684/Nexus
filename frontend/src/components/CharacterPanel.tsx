@@ -21,7 +21,7 @@ export default function CharacterPanel({ userState }: CharacterPanelProps) {
   return (
     <div className="card-pixel character-panel">
       <div className="avatar-placeholder">
-        {userState.avatar ? (
+        {userState.avatar?.startsWith('http') ? (
           <img 
             src={userState.avatar} 
             alt={userState.display_name}

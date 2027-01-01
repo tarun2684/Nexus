@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/appcontent.tsx","./src/api.ts","./src/main.tsx","./src/offlinequeue.ts","./src/vite-env.d.ts","./src/components/authgate.tsx","./src/components/characterpanel.tsx","./src/components/hud.tsx","./src/components/questboard.tsx","./src/components/sidekickpage.tsx","./src/components/toast.tsx"],"version":"5.9.3"}

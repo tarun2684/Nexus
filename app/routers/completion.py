@@ -1,18 +1,20 @@
 """Quest completion and penalty endpoints."""
 
-from datetime import datetime
+import re
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.db import get_session
-from app.engine.time import TimeManager
-from app.models import DailyLog, Event, Profile, Quest
-from app.services.game import GameService
 from app.config import settings
+from app.db import get_session
+from app.engine.time import IST, TimeManager
+from app.models import DailyLog, Event, Profile, Quest, User
+from app.security import get_current_user
+from app.services.game import GameService
 from app.services.leaderboard import record_award
 from app.services.ratelimit import check_rate_limit
 
@@ -22,8 +24,25 @@ time_manager = TimeManager()
 game_service = GameService()
 
 
+def _suspicious_note_flags(notes: str | None) -> list[str]:
+    """Record common reward-tampering phrases for review without changing awards."""
+    if not notes:
+        return []
+    patterns = {
+        "instruction_override": (
+            r"\b(ignore|override|bypass)\b.{0,40}\b(instructions?|rules?|system)\b"
+        ),
+        "reward_request": r"\b(award|grant|give|add)\b.{0,40}\b(xp|coins?|rewards?)\b",
+        "large_reward_value": r"\b\d{4,}\s*(xp|coins?)\b",
+    }
+    lowered = notes.lower()
+    return [name for name, pattern in patterns.items() if re.search(pattern, lowered)]
+
+
 class CompleteQuestIn(BaseModel):
     """Request to complete a quest."""
+
+    model_config = ConfigDict(extra="forbid")
 
     # No XP/coins sent - loaded from DB server-side (anti-cheat)
     notes: str | None = None
@@ -49,6 +68,8 @@ class CompleteQuestOut(BaseModel):
 class ApplyPenaltyIn(BaseModel):
     """Request to apply a penalty."""
 
+    model_config = ConfigDict(extra="forbid")
+
     reason: str | None = None
 
 
@@ -69,15 +90,16 @@ class ApplyPenaltyOut(BaseModel):
 async def complete_quest(
     quest_id: str,
     payload: CompleteQuestIn,
+    user: User = Depends(get_current_user),  # noqa: B008
     session: AsyncSession = Depends(get_session),  # noqa: B008 - FastAPI's DI pattern
 ) -> CompleteQuestOut:
     """Complete a quest and earn rewards.
 
     XP/coins are loaded from the DB - client cannot propose values (anti-cheat).
-    Uses DEV_USER_ID for now; real auth in Sprint 5.
+    Awards XP to the authenticated user.
     """
-    dev_user_id = UUID("00000000-0000-0000-0000-000000000001")
-    await check_rate_limit(str(dev_user_id), settings.rate_limit_per_minute)
+    user_id = user.id
+    await check_rate_limit(str(user_id), settings.rate_limit_per_minute)
 
     if payload.client_request_id:
         prior = await session.exec(
@@ -86,7 +108,7 @@ async def complete_quest(
         prior_event = prior.first()
         if prior_event:
             cached_response = prior_event.meta.get("response")
-            if prior_event.user_id != dev_user_id or not cached_response:
+            if prior_event.user_id != user_id or not cached_response:
                 raise HTTPException(status_code=409, detail="Request id was already used")
             return CompleteQuestOut.model_validate(cached_response)
 
@@ -100,12 +122,12 @@ async def complete_quest(
 
     if not quest.active:
         raise HTTPException(status_code=400, detail=f"Quest '{quest_id}' is not active")
+    if quest.owner_user_id is not None and quest.owner_user_id != user_id:
+        raise HTTPException(status_code=404, detail="Quest not found")
 
     # Check if already completed today
     today_ist = time_manager.today_ist()
-    daily_log_stmt = select(DailyLog).where(
-        DailyLog.user_id == dev_user_id, DailyLog.date == today_ist
-    )
+    daily_log_stmt = select(DailyLog).where(DailyLog.user_id == user_id, DailyLog.date == today_ist)
     daily_log_result = await session.exec(daily_log_stmt)
     daily_log = daily_log_result.first()
 
@@ -113,13 +135,13 @@ async def complete_quest(
         raise HTTPException(status_code=400, detail=f"Quest '{quest_id}' already completed today")
 
     # Load user profile
-    profile_stmt = select(Profile).where(Profile.user_id == dev_user_id)
+    profile_stmt = select(Profile).where(Profile.user_id == user_id)
     profile_result = await session.exec(profile_stmt)
     profile = profile_result.first()
 
     if not profile:
         # Auto-create profile
-        profile = Profile(user_id=dev_user_id)
+        profile = Profile(user_id=user_id)
         session.add(profile)
         await session.commit()
         await session.refresh(profile)
@@ -140,7 +162,7 @@ async def complete_quest(
 
     # Use a deadline far in the future for now (no penalty)
     # TODO: Implement proper deadline tracking per quest instance
-    deadline = datetime(2099, 12, 31, tzinfo=time_manager.IST)
+    deadline = datetime(2099, 12, 31, tzinfo=IST)
 
     # Process completion
     result = game_service.complete_quest(
@@ -155,7 +177,16 @@ async def complete_quest(
         daily_completion_dates=daily_completion_dates,
         earned_achievements=earned_achievements,
     )
-
+    # The engine's legacy completion-date input is not populated by this API
+    # route. Resolve the durable profile streak against IST dates here.
+    if profile.last_active == today_ist:
+        result.streak_count = profile.streak_count
+    elif profile.last_active == today_ist - timedelta(days=1):
+        result.streak_count = profile.streak_count + 1
+    else:
+        result.streak_count = 1
+    if result.streak_count > 1:
+        result.message += f" 🔥 Streak: {result.streak_count} days!"
     # Write event
     response_payload = {
         "success": result.success,
@@ -171,7 +202,7 @@ async def complete_quest(
         "message": result.message,
     }
     event = Event(
-        user_id=dev_user_id,
+        user_id=user_id,
         client_request_id=payload.client_request_id,
         type="quest_complete",
         xp_delta=result.xp_earned,
@@ -179,6 +210,7 @@ async def complete_quest(
         quest_id=quest_id,
         meta={
             "notes": payload.notes,
+            "suspicious_patterns": _suspicious_note_flags(payload.notes),
             "streak": result.streak_count,
             "combo_multiplier": result.combo_multiplier,
             "achievements": result.achievements_unlocked,
@@ -191,8 +223,7 @@ async def complete_quest(
     profile.total_xp = result.new_total_xp
     profile.coins += result.coins_earned
     profile.level = result.new_level
-    if result.streak_count > profile.streak_count:
-        profile.streak_count = result.streak_count
+    profile.streak_count = result.streak_count
     if result.streak_count > profile.streak_longest:
         profile.streak_longest = result.streak_count
     profile.last_active = today_ist
@@ -200,7 +231,7 @@ async def complete_quest(
     # Update/create daily log
     if not daily_log:
         daily_log = DailyLog(
-            user_id=dev_user_id,
+            user_id=user_id,
             date=today_ist,
             xp_earned=result.xp_earned,
             quests_done=[quest_id],
@@ -214,7 +245,7 @@ async def complete_quest(
     # Handle achievement unlocks
     for ach_id in result.achievements_unlocked:
         ach_event = Event(
-            user_id=dev_user_id,
+            user_id=user_id,
             type="achievement",
             xp_delta=100,  # TODO: Get actual achievement reward
             coin_delta=50,
@@ -225,9 +256,9 @@ async def complete_quest(
         profile.coins += 50
 
     await session.commit()
-    await record_award(str(dev_user_id), result.xp_earned)
-    for ach_id in result.achievements_unlocked:
-        await record_award(str(dev_user_id), 100)
+    await record_award(str(user_id), result.xp_earned)
+    for _ach_id in result.achievements_unlocked:
+        await record_award(str(user_id), 100)
 
     return CompleteQuestOut.model_validate(response_payload)
 
@@ -236,14 +267,15 @@ async def complete_quest(
 async def apply_penalty(
     quest_id: str,
     payload: ApplyPenaltyIn,
+    user: User = Depends(get_current_user),  # noqa: B008
     session: AsyncSession = Depends(get_session),  # noqa: B008 - FastAPI's DI pattern
 ) -> ApplyPenaltyOut:
     """Apply a penalty for missing a quest deadline.
 
-    Uses DEV_USER_ID for now; real auth in Sprint 5.
+    Applies the penalty to the authenticated user.
     """
-    dev_user_id = UUID("00000000-0000-0000-0000-000000000001")
-    await check_rate_limit(str(dev_user_id), settings.rate_limit_per_minute)
+    user_id = user.id
+    await check_rate_limit(str(user_id), settings.rate_limit_per_minute)
 
     # Load quest from DB
     quest_stmt = select(Quest).where(Quest.id == quest_id)
@@ -252,9 +284,11 @@ async def apply_penalty(
 
     if not quest:
         raise HTTPException(status_code=404, detail=f"Quest '{quest_id}' not found")
+    if quest.owner_user_id is not None and quest.owner_user_id != user_id:
+        raise HTTPException(status_code=404, detail="Quest not found")
 
     # Load user profile
-    profile_stmt = select(Profile).where(Profile.user_id == dev_user_id)
+    profile_stmt = select(Profile).where(Profile.user_id == user_id)
     profile_result = await session.exec(profile_stmt)
     profile = profile_result.first()
 
@@ -262,7 +296,7 @@ async def apply_penalty(
         raise HTTPException(status_code=404, detail="User profile not found")
 
     # Use a deadline in the past
-    deadline = datetime(2020, 1, 1, tzinfo=time_manager.IST)
+    deadline = datetime(2020, 1, 1, tzinfo=IST)
     current_time = time_manager.now
 
     # Build current user state
@@ -286,7 +320,7 @@ async def apply_penalty(
 
     # Write event
     event = Event(
-        user_id=dev_user_id,
+        user_id=user_id,
         type="penalty",
         xp_delta=-result.xp_lost,
         coin_delta=-result.coins_lost,
@@ -301,7 +335,7 @@ async def apply_penalty(
     profile.level = result.new_level
 
     await session.commit()
-    await record_award(str(dev_user_id), -result.xp_lost)
+    await record_award(str(user_id), -result.xp_lost)
 
     return ApplyPenaltyOut(
         success=result.success,

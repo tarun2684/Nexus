@@ -11,6 +11,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 import app.models  # noqa: F401 - populates SQLModel.metadata before create_all
 from app.db import get_session
 from app.main import app as nexus_app
+from app.models import Profile, User
+from app.security import create_access_token, hash_password
 
 
 async def _create_tables(engine: AsyncEngine) -> None:
@@ -52,3 +54,46 @@ async def client(test_engine: AsyncEngine) -> AsyncGenerator[AsyncClient, None]:
 
     # Clean up overrides
     nexus_app.dependency_overrides.clear()
+
+
+@pytest.fixture
+async def authed_client(
+    client: AsyncClient, test_engine: AsyncEngine
+) -> AsyncGenerator[AsyncClient, None]:
+    """Client with an isolated player account and a valid signed token."""
+    user = User(
+        email="player@example.test",
+        display_name="Test Player",
+        avatar="steve",
+        password_hash=hash_password("test-password-long"),
+    )
+    async with AsyncSession(test_engine) as session:
+        session.add(user)
+        await session.flush()
+        session.add(Profile(user_id=user.id))
+        await session.commit()
+        await session.refresh(user)
+    client.headers["Authorization"] = f"Bearer {create_access_token(user.id)}"
+    yield client
+
+
+@pytest.fixture
+async def admin_client(
+    client: AsyncClient, test_engine: AsyncEngine
+) -> AsyncGenerator[AsyncClient, None]:
+    """Client authenticated as an administrator for invite-management tests."""
+    user = User(
+        email="admin@example.test",
+        display_name="Test Admin",
+        avatar="steve",
+        role="admin",
+        password_hash=hash_password("test-password-long"),
+    )
+    async with AsyncSession(test_engine) as session:
+        session.add(user)
+        await session.flush()
+        session.add(Profile(user_id=user.id))
+        await session.commit()
+        await session.refresh(user)
+    client.headers["Authorization"] = f"Bearer {create_access_token(user.id)}"
+    yield client

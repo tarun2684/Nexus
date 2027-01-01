@@ -10,7 +10,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.db import get_session
 from app.engine.time import TimeManager
-from app.models import DailyLog, Event
+from app.models import DailyLog, Event, User
+from app.security import get_current_user
 
 router = APIRouter(tags=["me"])
 
@@ -38,14 +39,15 @@ class HistoryOut(BaseModel):
 @router.get("/me/history", response_model=HistoryOut)
 async def get_user_history(
     days: int = Query(default=30, ge=1, le=90),
+    user: User = Depends(get_current_user),  # noqa: B008
     session: AsyncSession = Depends(get_session),  # noqa: B008 - FastAPI's DI pattern
 ) -> HistoryOut:
     """Get user's XP history for the last N days.
 
     Returns daily breakdown of XP earned, quests completed, combos, and achievements.
-    Uses DEV_USER_ID for now; real auth in Sprint 5.
+    Scopes the history to the authenticated user.
     """
-    dev_user_id = UUID("00000000-0000-0000-0000-000000000001")
+    user_id = user.id
 
     # Calculate date range
     today = time_manager.today_ist()
@@ -54,7 +56,7 @@ async def get_user_history(
     # Load daily logs for the period
     daily_log_stmt = (
         select(DailyLog)
-        .where(DailyLog.user_id == dev_user_id, DailyLog.date >= start_date, DailyLog.date <= today)
+        .where(DailyLog.user_id == user_id, DailyLog.date >= start_date, DailyLog.date <= today)
         .order_by(DailyLog.date.desc())
     )
 
@@ -68,7 +70,7 @@ async def get_user_history(
     for log in daily_logs:
         # Count events for this day
         event_stmt = select(Event).where(
-            Event.user_id == dev_user_id,
+            Event.user_id == user_id,
             Event.ts >= datetime.combine(log.date, datetime.min.time()),
             Event.ts < datetime.combine(log.date, datetime.max.time()),
         )
@@ -104,4 +106,4 @@ async def get_user_history(
     # Sort by date descending
     history_entries.sort(key=lambda x: x.date, reverse=True)
 
-    return HistoryOut(user_id=dev_user_id, days=history_entries, total_xp_in_period=total_xp)
+    return HistoryOut(user_id=user_id, days=history_entries, total_xp_in_period=total_xp)

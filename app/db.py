@@ -14,7 +14,14 @@ engine = create_async_engine(settings.database_url, pool_pre_ping=True)
 async_session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 # One Redis client for the whole app.
-redis_client = aioredis.from_url(settings.redis_url, decode_responses=True)
+# Redis is a cache/leaderboard side effect. Keep it from holding a committed
+# quest response open when Redis is unavailable or slow.
+redis_client = aioredis.from_url(
+    settings.redis_url,
+    decode_responses=True,
+    socket_connect_timeout=0.5,
+    socket_timeout=0.5,
+)
 
 
 async def ping_db() -> None:

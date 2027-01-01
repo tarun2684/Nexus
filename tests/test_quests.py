@@ -1,11 +1,9 @@
 import asyncio
 
-from fastapi.testclient import TestClient
+import pytest
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.db import get_session
-from app.main import app
 from app.models import Quest
 from scripts.seed import load_quests, seed_quests
 
@@ -43,18 +41,10 @@ def test_seed_is_idempotent(test_engine):
     assert asyncio.run(_row_count()) == len(quests)
 
 
-def test_quests_endpoint_returns_catalog_grouped_by_category(test_engine):
-    asyncio.run(seed_quests(test_engine))
-
-    async def _override_get_session():
-        async with AsyncSession(test_engine) as session:
-            yield session
-
-    app.dependency_overrides[get_session] = _override_get_session
-    try:
-        response = TestClient(app).get("/quests")
-    finally:
-        app.dependency_overrides.pop(get_session, None)
+@pytest.mark.anyio
+async def test_quests_endpoint_returns_catalog_grouped_by_category(test_engine, authed_client):
+    await seed_quests(test_engine)
+    response = await authed_client.get("/quests")
 
     assert response.status_code == 200
     body = response.json()
@@ -70,27 +60,14 @@ def test_quests_endpoint_returns_catalog_grouped_by_category(test_engine):
     }
 
 
-def test_quests_endpoint_hides_inactive_quests(test_engine):
-    async def _seed_one_inactive():
-        async with AsyncSession(test_engine) as session:
-            retired = Quest(
-                id="retired_quest", category="main", title="Retired", xp=1, active=False
-            )
-            session.add(retired)
-            await session.commit()
+@pytest.mark.anyio
+async def test_quests_endpoint_hides_inactive_quests(test_engine, authed_client):
+    async with AsyncSession(test_engine) as session:
+        retired = Quest(id="retired_quest", category="main", title="Retired", xp=1, active=False)
+        session.add(retired)
+        await session.commit()
 
-    asyncio.run(_seed_one_inactive())
-
-    async def _override_get_session():
-        async with AsyncSession(test_engine) as session:
-            yield session
-
-    app.dependency_overrides[get_session] = _override_get_session
-    try:
-        response = TestClient(app).get("/quests")
-    finally:
-        app.dependency_overrides.pop(get_session, None)
-
+    response = await authed_client.get("/quests")
     body = response.json()
     all_ids = {q["id"] for group in body.values() for q in group}
     assert "retired_quest" not in all_ids

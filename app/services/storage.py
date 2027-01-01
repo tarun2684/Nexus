@@ -11,7 +11,9 @@ from app.config import settings
 
 @lru_cache(maxsize=1)
 def r2_client():
-    if not all((settings.r2_endpoint_url, settings.r2_access_key_id, settings.r2_secret_access_key)):
+    if not all(
+        (settings.r2_endpoint_url, settings.r2_access_key_id, settings.r2_secret_access_key)
+    ):
         raise HTTPException(status_code=503, detail="Photo storage is not configured")
     return boto3.client(
         "s3",
@@ -26,14 +28,20 @@ def r2_client():
 def presign_upload(key: str, content_type: str, size_bytes: int) -> str:
     return r2_client().generate_presigned_url(
         "put_object",
-        Params={"Bucket": settings.r2_bucket, "Key": key, "ContentType": content_type, "ContentLength": size_bytes},
+        Params={
+            "Bucket": settings.r2_bucket,
+            "Key": key,
+            "ContentType": content_type,
+            "ContentLength": size_bytes,
+        },
         ExpiresIn=settings.presign_upload_ttl,
     )
 
 
 def presign_read(key: str) -> str:
     return r2_client().generate_presigned_url(
-        "get_object", Params={"Bucket": settings.r2_bucket, "Key": key},
+        "get_object",
+        Params={"Bucket": settings.r2_bucket, "Key": key},
         ExpiresIn=settings.presign_read_ttl,
     )
 

@@ -9,17 +9,19 @@ interface HUDProps {
 export default function HUD({ userState, online = true, pendingCount = 0 }: HUDProps) {
   if (!userState) return null
 
-  const xpForNextLevel = userState.level * 100 * Math.pow(1.5, userState.level - 1)
-  const xpInCurrentLevel = userState.total_xp % xpForNextLevel
-  const progressPercent = Math.min((xpInCurrentLevel / xpForNextLevel) * 100, 100)
+  const xpThreshold = (level: number) => {
+    let total = 0
+    for (let current = 1; current <= Math.min(level, 100); current += 1) total += Math.floor(100 * (1.5 ** (current - 1)))
+    return total
+  }
+  const previousThreshold = userState.level <= 1 ? 0 : xpThreshold(userState.level)
+  const nextThreshold = userState.level >= 100 ? previousThreshold : xpThreshold(userState.level + 1)
+  const progressPercent = userState.level >= 100 ? 100 : Math.min(100, Math.max(0, (userState.total_xp - previousThreshold) / Math.max(1, nextThreshold - previousThreshold) * 100))
+  const xpToNext = Math.max(0, nextThreshold - userState.total_xp)
 
   return (
     <header className="hud-bar">
-      <div className="flex items-center gap-2">
-        <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 'bold' }}>
-          NEXUS
-        </span>
-      </div>
+      <a className="brand-mark" href="#/" aria-label="Nexus home"><span className="brand-cube">N</span><span>NEXUS<small>PLAYER HUB</small></span></a>
 
       <div className="flex items-center gap-2" style={{ marginLeft: 'auto' }}>
         <div className={`stat-pill ${online ? 'online-pill' : 'offline-pill'}`} role="status">
@@ -46,7 +48,7 @@ export default function HUD({ userState, online = true, pendingCount = 0 }: HUDP
         </div>
       </div>
 
-      <div style={{ width: '200px', marginLeft: 'var(--space-md)' }}>
+      <div className="hud-progress">
         <div className="progress-bar">
           <div 
             className="progress-fill" 
@@ -54,7 +56,7 @@ export default function HUD({ userState, online = true, pendingCount = 0 }: HUDP
           />
         </div>
         <div style={{ fontSize: '0.625rem', textAlign: 'center', marginTop: '2px' }}>
-          XP to next level
+          {userState.level >= 100 ? 'MAX LEVEL' : `${xpToNext.toLocaleString()} XP TO LEVEL ${userState.level + 1}`}
         </div>
       </div>
     </header>
